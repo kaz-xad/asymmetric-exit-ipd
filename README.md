@@ -125,20 +125,20 @@ Strategies see both action histories, their own scores and both archetypes. They
 
 ## Simulation modes
 
-**Mode A: round-robin tournament.** Every strategy meets every other, and itself, in 30 matches of 195 to 205 rounds. There are three environments: 100% Collaborators, 100% Lone Wolves, and a 50/50 mix.
+**Mode A: round-robin tournament.** Every strategy meets every other, and itself, in 30 matches of 195 to 205 rounds. There are three environments: 100% Collaborators, 100% Lone Wolves, and a mix. The mix is 70% Collaborators and 30% Lone Wolves by default, set by `p_collab`. Opponents count by their share of the population, with every strategy equally common within its archetype.
 
-**Mode B: evolution.** Replicator dynamics over 100 generations, starting from equal shares. A strategy's fitness is its Mode A score against each opponent, weighted by how common that opponent currently is. In the mixed environment, the archetype split can be:
+**Mode B: evolution.** Replicator dynamics over 100 generations, starting from the Mode A population. A strategy's fitness is its Mode A score against each opponent, weighted by how common that opponent currently is. In the mixed environment, the archetype split can be:
 
-- **free:** all strategy and archetype pairs compete, so the split can change.
-- **held:** strategies compete only within their own archetype, and each archetype keeps 50%.
+- **free:** all strategy and archetype pairs compete, so the split can move away from `p_collab`.
+- **held:** strategies compete only within their own archetype, and the split stays at `p_collab`.
 
 ## Key initial findings
 
-These are from the `default` preset with seed 20270101.
+These are from the `default` preset with the 70/30 mix and seed 20270101.
 
 1. **`TeamTrial` abandons good partnerships because of bad luck.** Two cooperating Collaborators average 3.0 per round, better than 2.5 alone, but one unlucky five-round stretch triggers a permanent exit. In 200 test matches against a Collaborator playing `AlwaysCooperate`, a Collaborator `TeamTrial` typically left around round 44, and a Lone Wolf one around round 9. `TeamTrial` dies out among Collaborators, but keeps 16% when the randomness is removed (`fixed_v1`).
 
-2. **`ArchetypeOpportunist` dominates the mixed environment when the split is held at 50/50.** Its Lone Wolves reach 39% of the whole population, out of the 50% available to Lone Wolves. They team up with Collaborators and avoid each other. If the split is free, Collaborators die out, and `ArchetypeOpportunist` ends level with `AlwaysUnbothered` at about 36 to 37% each.
+2. **`ArchetypeOpportunist` dominates the Lone Wolves when the split is held fixed.** Its Lone Wolves team up with Collaborators and avoid each other. They end with 21% of the whole population in the 70/30 mix, out of the 30% available to Lone Wolves, and 39% out of 50% in an equal mix. If the split is free, Collaborators die out even from a 70% start, and `ArchetypeOpportunist` ends about level with `AlwaysUnbothered`, at 37% and 36%.
 
 3. **`AlwaysDefect` dies out in all three environments**, whether the split is free or held. Most opponents stop cooperating or leave, so it is left with mutual defection or distracted solo work. Removing the focus tax (`no_focus_penalty`) raises its scores but does not save it.
 
@@ -160,6 +160,7 @@ pip install -r requirements.txt
 python simulate.py                              # default preset
 python simulate.py --preset fixed_v1            # or no_focus_penalty
 python simulate.py --seed 7 --draw-mode shared
+python simulate.py --p-collab 0.5               # equal mix instead of 70/30
 ```
 
 **Interactive app**
@@ -170,8 +171,8 @@ streamlit run app.py
 
 The app has two pages:
 
-- **Story and live arena:** play a match against any strategy as a Collaborator or a Lone Wolf, and see each round's rolls. Then watch a ring of 24 agents evolve: each generation everyone plays everyone, and copies of the highest scorers replace the lowest scorers.
-- **Tournament and evolutionary lab:** Mode A tables and heatmaps, and Mode B survival charts. Change any payoff, draw weight or simulation setting in the sidebar, then press **Run simulation**.
+- **Story and live arena:** play a match against any strategy as a Collaborator or a Lone Wolf, and see each round's rolls and how both players feel about them. Then choose the share of Collaborators and watch a ring of 24 agents evolve: each generation everyone plays everyone, and copies of the highest scorers replace the lowest scorers.
+- **Tournament and evolutionary lab:** Mode A tables and heatmaps, and Mode B survival charts. Change any payoff, draw weight or simulation setting in the sidebar, then press **Run simulation**. The Collaborator share applies at once.
 
 The ring is a small, noisy illustration with its own replacement rule. The findings above come from the lab's replicator dynamics.
 
