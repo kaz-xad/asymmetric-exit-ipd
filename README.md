@@ -168,7 +168,14 @@ python simulate.py --seed 7 --draw-mode shared
 streamlit run app.py
 ```
 
-Change any payoff, draw weight or simulation setting in the sidebar, then press **Run simulation**. To deploy on Streamlit Community Cloud, use `app.py` as the entry point.
+The app has two pages:
+
+- **Story and live arena:** play a match against any strategy as a Collaborator or a Lone Wolf, and see each round's rolls. Then watch a ring of 24 agents evolve: each generation everyone plays everyone, and copies of the highest scorers replace the lowest scorers.
+- **Tournament and evolutionary lab:** Mode A tables and heatmaps, and Mode B survival charts. Change any payoff, draw weight or simulation setting in the sidebar, then press **Run simulation**.
+
+The ring is a small, noisy illustration with its own replacement rule. The findings above come from the lab's replicator dynamics.
+
+To deploy on Streamlit Community Cloud, use `app.py` as the entry point.
 
 **Tests**
 
@@ -199,10 +206,13 @@ diff -r run1 run2    # no output: every file is identical
 | `strategies.py` | The nine strategies |
 | `simulate.py` | Tournament, evolution and command line |
 | `report.py` | Tables, CSVs and charts |
-| `app.py` | Streamlit app |
+| `live.py` | Playable match and population ring (no Streamlit code) |
+| `visuals.py` | Shared colors and drawings |
+| `app.py` | Streamlit entry point and navigation |
+| `views/` | The app's two pages |
 | `tests/` | Tests, including every cell of the four payoff tables |
 
-To add a strategy, subclass `Strategy` in `strategies.py`, give it a new `id` and decorate it with `@register`. The tournament, charts and app pick it up automatically.
+To add a strategy, subclass `Strategy` in `strategies.py`, give it a new `id` and decorate it with `@register`. The tournament, charts and app pick it up automatically. For a hat in the app, add one to `HATS` in `visuals.py`.
 
 ## License
 
