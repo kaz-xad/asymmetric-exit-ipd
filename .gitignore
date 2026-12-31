@@ -1,0 +1,6 @@
+notes
+GEMINI.md
+.venv/
+__pycache__/
+.pytest_cache/
+results/
