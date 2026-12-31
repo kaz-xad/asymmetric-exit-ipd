@@ -86,7 +86,7 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
 # ---------------------------------------------------------------- charts
 
 
-def _strategy_shares(results: Results, mode: str, env: str, archetypes) -> dict[str, np.ndarray]:
+def strategy_shares(results: Results, mode: str, env: str, archetypes) -> dict[str, np.ndarray]:
     """Share of each strategy over time, summed over the given archetypes."""
     history = results.evolution[mode][env]
     entrants = results.tournaments[env].entrants
@@ -146,7 +146,7 @@ def _titles(fig: Figure, results: Results, title: str, subtitle: str) -> None:
 
 def survival_chart(results: Results, mode: str) -> Figure:
     series = {
-        env: _strategy_shares(results, mode, env, archs) for env, archs in ENVIRONMENTS.items()
+        env: strategy_shares(results, mode, env, archs) for env, archs in ENVIRONMENTS.items()
     }
     subtitle = f"Replicator dynamics from equal shares. Mixed: {MODE_TEXT[mode]}, archetypes summed."
     return _panels(results, series, "Strategy survival in the three environments", subtitle)
@@ -154,7 +154,7 @@ def survival_chart(results: Results, mode: str) -> Figure:
 
 def mixed_chart(results: Results, mode: str) -> Figure:
     series = {
-        SHORT[a]: _strategy_shares(results, mode, MIXED, (a,)) for a in (C_TYPE, LW_TYPE)
+        SHORT[a]: strategy_shares(results, mode, MIXED, (a,)) for a in (C_TYPE, LW_TYPE)
     }
     subtitle = f"Share of the whole population; {MODE_TEXT[mode]}."
     return _panels(results, series, "Mixed environment, by archetype", subtitle)
@@ -172,7 +172,7 @@ def final_share_chart(results: Results) -> Figure:
             columns.append((f"Mixed ({mode})\n{SHORT[a]}", mode, MIXED, a))
     names = list(STRATEGIES)
     grid = 100 * np.array(
-        [[_strategy_shares(results, m, env, (a,))[s][-1] for _, m, env, a in columns]
+        [[strategy_shares(results, m, env, (a,))[s][-1] for _, m, env, a in columns]
          for s in names]
     )
     fig = Figure(figsize=(10, 0.45 * len(names) + 2.3), facecolor="white", layout="constrained")
