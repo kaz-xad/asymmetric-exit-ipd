@@ -2,6 +2,8 @@
 
 A simulation of the Iterated Prisoner's Dilemma with a third action, **exit**, and two kinds of player who value teamwork differently. It runs round-robin tournaments and evolutionary dynamics, from the command line or an interactive Streamlit app.
 
+**[Try the live app](https://asymmetric-exit-ipd.streamlit.app)**: play against the strategies, watch a population evolve, or run the full tournament in your browser.
+
 - [Overview and motivation](#overview-and-motivation)
 - [Payoffs and parameters](#payoffs-and-parameters)
 - [Strategies](#strategies)
@@ -10,6 +12,7 @@ A simulation of the Iterated Prisoner's Dilemma with a third action, **exit**, a
 - [Quickstart](#quickstart)
 - [Reproducibility](#reproducibility)
 - [Project structure](#project-structure)
+- [License](#license)
 
 ## Overview and motivation
 
@@ -200,3 +203,7 @@ diff -r run1 run2    # no output: every file is identical
 | `tests/` | Tests, including every cell of the four payoff tables |
 
 To add a strategy, subclass `Strategy` in `strategies.py`, give it a new `id` and decorate it with `@register`. The tournament, charts and app pick it up automatically.
+
+## License
+
+[MIT](LICENSE)
