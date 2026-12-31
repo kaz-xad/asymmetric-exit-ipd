@@ -14,14 +14,22 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 
 from config import C_TYPE, LW_TYPE
-from simulate import ENVIRONMENTS, Results
+from simulate import ENVIRONMENTS, MIXED, Results, env_label
 from strategies import STRATEGIES
 from visuals import ARCHETYPE_NAMES as SHORT, INK, MUTED, RULE as GRID, SERIES
 
-MODE_TEXT = {"free": "archetype split evolves", "held": "archetype split held at 50/50"}
-MIXED = "50/50 Mixed"
+MODE_TEXT = {"free": "archetype split evolves from {}", "held": "archetype split held at {}"}
 
 BLUES = LinearSegmentedColormap.from_list("blues", ["#ffffff", "#93b4f5", "#1E40AF"])
+
+
+def stamp(results: Results) -> str:
+    """Identifies the run on every table and chart."""
+    cfg = results.cfg
+    return (
+        f"preset {cfg.preset} | draws {cfg.draw_mode} | mix {cfg.mix_label} "
+        f"| seed {cfg.master_seed} | config {cfg.fingerprint()}"
+    )
 
 
 def run_name(results: Results) -> str:
@@ -33,10 +41,12 @@ def run_name(results: Results) -> str:
 
 
 def summary_rows(results: Results, env: str) -> list[dict]:
-    """One row per entrant, best average score first."""
+    """One row per entrant present in the environment, best average score first."""
     t = results.tournaments[env]
     rows = []
     for i, e in enumerate(t.entrants):
+        if t.weights[i] == 0:
+            continue
         row = {
             "strategy": e.strategy,
             "archetype": e.archetype,
@@ -50,18 +60,16 @@ def summary_rows(results: Results, env: str) -> list[dict]:
 
 
 def format_summary(results: Results) -> str:
-    cfg = results.cfg
     lines = [
-        f"Preset {cfg.preset} | draws {cfg.draw_mode} | seed {cfg.master_seed} "
-        f"| config {cfg.fingerprint()}",
-        "Score = average per round. Pair eff. = sum of both players' averages, "
-        "averaged over opponents.",
+        f"Run: {stamp(results)}",
+        "Score = average per round. Pair eff. = sum of both players' averages. "
+        "Opponents count by population share.",
     ]
     for env in results.tournaments:
         # Pure environments have no split, so both share modes agree there
         modes = list(results.evolution) if env == MIXED else list(results.evolution)[:1]
         heads = [f"Final % ({m})" if env == MIXED else "Final %" for m in modes]
-        lines += ["", f"=== {env} ==="]
+        lines += ["", f"=== {env_label(env, results.cfg)} ==="]
         header = f"{'Strategy':<23}{'Archetype':<14}{'Score':>7}{'Pair eff.':>11}"
         lines.append(header + "".join(f"{h:>16}" for h in heads))
         for r in summary_rows(results, env):
@@ -70,7 +78,7 @@ def format_summary(results: Results) -> str:
                 f"{r['avg_score']:>7.3f}{r['pair_efficiency']:>11.3f}"
             )
             lines.append(line + "".join(f"{100 * r[f'final_share_{m}']:>16.1f}" for m in modes))
-        lines.append(f"Mean pair efficiency: {results.tournaments[env].efficiency.mean():.3f}")
+        lines.append(f"Mean pair efficiency: {results.tournaments[env].mean_efficiency:.3f}")
     return "\n".join(lines) + "\n"
 
 
@@ -134,19 +142,18 @@ def _titles(fig: Figure, results: Results, title: str, subtitle: str) -> None:
     height = fig.get_figheight()
     fig.text(0.012, 1 - 0.32 / height, title, fontsize=14, color=INK, weight="bold")
     fig.text(0.012, 1 - 0.58 / height, subtitle, fontsize=9.5, color=MUTED)
-    cfg = results.cfg
-    stamp = (
-        f"preset {cfg.preset} | draws {cfg.draw_mode} | seed {cfg.master_seed} "
-        f"| config {cfg.fingerprint()}"
-    )
-    fig.text(0.012, 0.012, stamp, fontsize=7.5, color=MUTED)
+    fig.text(0.012, 0.012, stamp(results), fontsize=7.5, color=MUTED)
 
 
 def survival_chart(results: Results, mode: str) -> Figure:
     series = {
-        env: strategy_shares(results, mode, env, archs) for env, archs in ENVIRONMENTS.items()
+        env_label(env, results.cfg): strategy_shares(results, mode, env, archs)
+        for env, archs in ENVIRONMENTS.items()
     }
-    subtitle = f"Replicator dynamics from equal shares. Mixed: {MODE_TEXT[mode]}, archetypes summed."
+    subtitle = (
+        f"Replicator dynamics. Mixed: {MODE_TEXT[mode].format(results.cfg.mix_label)}, "
+        "archetypes summed."
+    )
     return _panels(results, series, "Strategy survival in the three environments", subtitle)
 
 
@@ -154,7 +161,7 @@ def mixed_chart(results: Results, mode: str) -> Figure:
     series = {
         SHORT[a]: strategy_shares(results, mode, MIXED, (a,)) for a in (C_TYPE, LW_TYPE)
     }
-    subtitle = f"Share of the whole population; {MODE_TEXT[mode]}."
+    subtitle = f"Share of the whole population; {MODE_TEXT[mode].format(results.cfg.mix_label)}."
     return _panels(results, series, "Mixed environment, by archetype", subtitle)
 
 
@@ -192,7 +199,8 @@ def final_share_chart(results: Results) -> Figure:
     ax.spines[:].set_visible(False)
     _titles(
         fig, results, f"Population share after {results.cfg.generations} generations (%)",
-        "Mixed (free): archetype split evolves. Mixed (held): each archetype keeps 50%.",
+        f"Collaborators / Lone Wolves in the mix: {results.cfg.mix_label}. "
+        "Free: the split evolves from there. Held: it stays there.",
     )
     return fig
 
@@ -221,7 +229,7 @@ def save_report(results: Results, parent: str | Path = "results") -> tuple[Path,
 
     scores, matchups, evolution = [], [], []
     for env, t in results.tournaments.items():
-        scores += [{"environment": env, **row} for row in summary_rows(results, env)]
+        scores += [{"environment": env_label(env, results.cfg), **row} for row in summary_rows(results, env)]
     full = results.tournaments[MIXED]
     for i, a in enumerate(full.entrants):
         for j, b in enumerate(full.entrants):
@@ -235,7 +243,7 @@ def save_report(results: Results, parent: str | Path = "results") -> tuple[Path,
         for env, history in by_env.items():
             for i, e in enumerate(results.tournaments[env].entrants):
                 evolution += [
-                    {"share_mode": mode, "environment": env, "strategy": e.strategy,
+                    {"share_mode": mode, "environment": env_label(env, results.cfg), "strategy": e.strategy,
                      "archetype": e.archetype, "generation": g, "share": share}
                     for g, share in enumerate(history[:, i])
                 ]

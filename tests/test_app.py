@@ -79,12 +79,12 @@ def test_split_switch_changes_final_shares(ui):
         check(ui.radio(key="split").set_value(mode).run())
         tables[mode] = ui.main.dataframe[-1].value
     lone_wolves = {m: t["Mixed: Lone Wolf"].sum() for m, t in tables.items()}
-    assert lone_wolves["held"] == pytest.approx(50)
-    assert lone_wolves["free"] > 55
+    assert lone_wolves["held"] == pytest.approx(30)
+    assert lone_wolves["free"] > 35
 
 
 def test_mode_a_environment_and_metric(ui):
-    for env, rows in {"100% Collaborators": 9, "100% Lone Wolves": 9, "50/50 Mixed": 18}.items():
+    for env, rows in {"100% Collaborators": 9, "100% Lone Wolves": 9, "Mixed": 18}.items():
         check(ui.radio(key="env_a").set_value(env).run())
         assert len(ui.main.dataframe[0].value) == rows
     check(ui.radio(key="metric").set_value("Total pair efficiency").run())
@@ -113,3 +113,38 @@ def test_draw_tables():
     for bad in (table([2, 3], [40, 50]), table([2, None], [40, 60]), table([], [])):
         with pytest.raises(ValueError):
             app.draws_from_table(bad)
+
+
+def test_mix_applies_at_once_without_new_matches(ui, monkeypatch):
+    def fail(cfg):
+        raise AssertionError("matches were replayed")
+
+    monkeypatch.setattr(app, "run_matches", fail)
+    before = ui.main.dataframe[0].value.copy()
+    check(ui.radio(key="env_a").set_value("Mixed").run())
+    mixed = ui.main.dataframe[0].value.copy()
+    check(ui.slider(key="mix").set_value(35).run())
+    assert shown(ui) == get_config(p_collab=0.35, **SMALL) and not ui.warning
+    assert ui.radio(key="env_a").options[-1] == "35/65 Mixed"
+    assert not ui.main.dataframe[0].value.equals(mixed)
+    check(ui.radio(key="env_a").set_value("100% Collaborators").run())
+    assert ui.main.dataframe[0].value.equals(before)
+
+
+def test_quick_mixes(ui):
+    check(ui.radio(key="env_a").set_value("Mixed").run())
+    for label, p, rows in (
+        ("100% Collaborators", 1, 9), ("50/50 Equal Mix", 0.5, 18),
+        ("100% Lone Wolves", 0, 9), ("70/30 Realistic Mix", 0.7, 18),
+    ):
+        click(ui, label)
+        assert shown(ui).p_collab == p
+        assert len(ui.main.dataframe[0].value) == rows
+
+
+def test_mix_does_not_smuggle_in_other_changes(ui):
+    check(ui.number_input(key="default-0-x").set_value(3.0).run())
+    check(ui.slider(key="mix").set_value(20).run())
+    assert shown(ui) == get_config(**SMALL) and len(ui.warning) == 1
+    click(ui, "Run simulation")
+    assert shown(ui).p_collab == 0.2 and shown(ui).payoffs.x == 3.0

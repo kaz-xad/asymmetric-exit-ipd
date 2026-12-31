@@ -10,8 +10,9 @@ import streamlit as st
 
 from config import ARCHETYPES, C_TYPE, LW_TYPE, PRESETS, C, D, U, get_config
 from live import LiveMatch, Ring, explain
-from simulate import ENVIRONMENTS, Entrant
+from simulate import Entrant
 from strategies import STRATEGIES
+from views.mix import DEFAULT_PERCENT, mix_control
 from visuals import (
     ACTION_NAMES, ARCHETYPE_NAMES, census, duel, moves_strip, ring_key, ring_picture,
 )
@@ -21,7 +22,7 @@ DEFAULTS = {
     "arena_them": C_TYPE,
     "arena_strategy": "TitForTat",
     "arena_preset": "default",
-    "ring_env": "50/50 Mixed",
+    "ring_mix": DEFAULT_PERCENT,
     "ring_preset": "default",
     "ring_replaced": 4,
     "ring_rounds": 50,
@@ -146,14 +147,17 @@ def round_table(match: LiveMatch) -> pd.DataFrame:
 
 def new_ring() -> None:
     s = st.session_state
-    cfg = get_config(s.ring_preset, master_seed=int(s.ring_seed), n_rounds=int(s.ring_rounds))
-    s.ring = Ring(cfg, ENVIRONMENTS[s.ring_env], RING_SIZE, int(s.ring_replaced))
+    cfg = get_config(
+        s.ring_preset, master_seed=int(s.ring_seed), n_rounds=int(s.ring_rounds),
+        p_collab=s.ring_mix / 100,
+    )
+    s.ring = Ring(cfg, RING_SIZE, int(s.ring_replaced))
 
 
 def ring_setup() -> None:
     """Any change here resets the ring."""
     restart = {"on_change": new_ring}
-    st.radio("Who is in the ring", list(ENVIRONMENTS), key="ring_env", horizontal=True, **restart)
+    mix_control("ring_mix", 4, new_ring)
     with st.expander("More settings"):
         a, b, c, d = st.columns(4)
         a.selectbox("Payoffs", list(PRESETS), key="ring_preset", **restart)
@@ -200,6 +204,10 @@ def population() -> None:
         step_ten = ten.button("Run 10 Steps", width="stretch")
         reset.button("Reset", on_click=new_ring, width="stretch")
         ring: Ring = st.session_state.ring
+        st.caption(
+            f"Starts with {ring.start_collab} Collaborators and "
+            f"{RING_SIZE - ring.start_collab} Lone Wolves."
+        )
         slot = st.empty()
         steps = 10 if step_ten else int(step_one)
         for i in range(steps):

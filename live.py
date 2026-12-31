@@ -143,15 +143,21 @@ def pair_mood(moves1: Sequence[str], moves2: Sequence[str]) -> str:
     return max(counts, key=counts.get)
 
 
+def collaborators(p_collab: float, size: int) -> int:
+    """Whole number of Collaborators closest to the wanted share (halves round up)."""
+    return int(round(p_collab * size, 9) + 0.5)
+
+
 def starting_agents(
-    archetypes: Sequence[str], strategies: Sequence[str], size: int, rng: np.random.Generator
+    n_collab: int, strategies: Sequence[str], size: int, rng: np.random.Generator
 ) -> list[Entrant]:
-    """Strategies and archetypes as evenly spread as size allows, in random seats."""
+    """n_collab Collaborators and the rest Lone Wolves, in random seats, with
+    strategies as evenly spread as size allows."""
     names: list[str] = []
     while len(names) < size:
         # Whole rounds of every strategy; the last, partial round is a random pick
         names += [strategies[i] for i in rng.permutation(len(strategies))]
-    agents = [Entrant(s, archetypes[i % len(archetypes)]) for i, s in enumerate(names[:size])]
+    agents = [Entrant(s, C_TYPE if i < n_collab else LW_TYPE) for i, s in enumerate(names[:size])]
     return [agents[i] for i in rng.permutation(size)]
 
 
@@ -165,13 +171,12 @@ class Step:
 
 
 class Ring:
-    """A small finite population. Each generation everyone plays everyone, then the
+    """A small finite population, starting at the config's p_collab. Each generation everyone plays everyone, then the
     lowest scorers are replaced by copies of the highest scorers."""
 
     def __init__(
         self,
         cfg: SimConfig,
-        archetypes: Sequence[str] = (C_TYPE, LW_TYPE),
         size: int = 24,
         replaced_per_step: int = 4,
         strategies: Sequence[str] | None = None,
@@ -181,7 +186,10 @@ class Ring:
         self.cfg = cfg
         self.replaced_per_step = replaced_per_step
         names = list(STRATEGIES) if strategies is None else list(strategies)
-        self.agents = starting_agents(archetypes, names, size, _stream(cfg, RING_SETUP_STREAM))
+        self.start_collab = collaborators(cfg.p_collab, size)
+        self.agents = starting_agents(
+            self.start_collab, names, size, _stream(cfg, RING_SETUP_STREAM)
+        )
         self.generation = 0
         self.last: Step | None = None
 

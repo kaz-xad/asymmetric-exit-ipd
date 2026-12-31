@@ -1,13 +1,14 @@
 import base64
 import re
 import xml.etree.ElementTree as ET
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from config import ACTIONS, C_TYPE, LW_TYPE, get_config
 from live import (
-    APART, CONFLICT, TOGETHER, LiveMatch, Ring, Round, explain, feeling, pair_mood, starting_agents,
+    APART, CONFLICT, TOGETHER, LiveMatch, Ring, Round, collaborators, explain, feeling, pair_mood, starting_agents,
 )
 from payoffs import round_payoffs
 from simulate import Entrant
@@ -132,10 +133,20 @@ def test_pair_mood():
 
 
 def test_starting_population_is_even():
-    agents = starting_agents((C_TYPE, LW_TYPE), list(STRATEGIES), 24, np.random.default_rng(0))
-    assert [a.archetype for a in agents].count(C_TYPE) == 12
+    agents = starting_agents(17, list(STRATEGIES), 24, np.random.default_rng(0))
+    assert [a.archetype for a in agents].count(C_TYPE) == 17
     per_strategy = [[a.strategy for a in agents].count(s) for s in STRATEGIES]
     assert sum(per_strategy) == 24 and set(per_strategy) == {2, 3}
+
+
+@pytest.mark.parametrize("p, expected", [
+    (0, 0), (0.05, 1), (0.3, 7), (0.5, 12), (0.7, 17), (0.95, 23), (1, 24),
+])
+def test_ring_follows_p_collab(p, expected):
+    ring = Ring(get_config(p_collab=p))
+    assert ring.start_collab == collaborators(p, 24) == expected
+    assert [a.archetype for a in ring.agents].count(C_TYPE) == expected
+    assert len(ring.agents) == 24
 
 
 def test_step_replaces_lowest_with_highest():
@@ -159,12 +170,12 @@ def test_ring_is_reproducible_but_luck_changes_each_generation():
     assert a.agents == b.agents
     other = Ring(get_config(n_rounds=12, jitter=2, master_seed=5))
     assert other.agents != Ring(QUICK).agents
-    pair = Ring(QUICK, (C_TYPE,), size=2, replaced_per_step=1, strategies=["AlwaysCooperate"])
+    pair = Ring(QUICK, size=2, replaced_per_step=1, strategies=["AlwaysCooperate"])
     assert pair.step().scores != pair.step().scores
 
 
 def test_defectors_die_out_among_collaborators():
-    ring = Ring(QUICK, (C_TYPE,))
+    ring = Ring(replace(QUICK, p_collab=1))
     for _ in range(8):
         ring.step()
     assert sum(ring.counts()["AlwaysDefect"].values()) == 0

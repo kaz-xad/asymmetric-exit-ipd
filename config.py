@@ -88,10 +88,14 @@ class SimConfig:
     jitter: int = 5  # match length is uniform on [N - jitter, N + jitter]
     repeats: int = 30  # R
 
+    # Collaborators' share of the mixed population; Lone Wolves are the rest. Sets the
+    # opponent weights in Mode A and the starting shares in Mode B.
+    p_collab: float = 0.7
+
     # Mode B: replicator dynamics
     generations: int = 100  # G
     # What happens to the Collaborator/Lone Wolf split in the mixed environment.
-    # "free": it evolves; "held": it stays at its starting value. Each listed mode
+    # "free": it evolves; "held": it stays at p_collab. Each listed mode
     # is run and charted; the first is the primary one.
     share_modes: tuple[str, ...] = ("free", "held")
 
@@ -104,12 +108,20 @@ class SimConfig:
             raise ValueError(f"draw_mode must be one of {DRAW_MODES}")
         if not self.share_modes or any(m not in SHARE_MODES for m in self.share_modes):
             raise ValueError(f"share_modes must be a non-empty subset of {SHARE_MODES}")
+        if not 0 <= self.p_collab <= 1:
+            raise ValueError("p_collab must be between 0 and 1")
         if self.jitter < 0 or self.n_rounds - self.jitter < 1:
             raise ValueError("need jitter >= 0 and n_rounds - jitter >= 1")
         if min(self.repeats, self.team_trial_m, self.cooling_off_k) < 1:
             raise ValueError("repeats, team_trial_m and cooling_off_k must be >= 1")
         if self.generations < 0 or self.master_seed < 0:
             raise ValueError("generations and master_seed must be >= 0")
+
+    @property
+    def mix_label(self) -> str:
+        """Collaborator / Lone Wolf percentages, e.g. "70/30"."""
+        collab = 100 * self.p_collab
+        return f"{collab:.4g}/{100 - collab:.4g}"
 
     def to_dict(self) -> dict:
         return asdict(self)

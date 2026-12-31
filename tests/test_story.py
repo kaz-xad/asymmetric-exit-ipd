@@ -3,7 +3,7 @@
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from config import LW_TYPE
+from config import C_TYPE, LW_TYPE
 from views import lab, story
 
 
@@ -62,7 +62,7 @@ def test_ring_buttons(ui):
 
 def test_ring_settings_reset_the_ring(ui):
     click(ui, "Step 1 Generation")
-    check(ui.radio(key="ring_env").set_value("100% Lone Wolves").run())
+    click(ui, "100% Lone Wolves")
     check(ui.slider(key="ring_replaced").set_value(2).run())
     ring = ui.session_state["ring"]
     assert ring.generation == 0 and ring.replaced_per_step == 2
@@ -71,3 +71,19 @@ def test_ring_settings_reset_the_ring(ui):
 
 def test_kept_keys_do_not_clash():
     assert not set(story.KEEP_KEYS) & set(lab.KEEP_KEYS)
+
+
+def test_ring_mix_slider_and_quick_buttons(ui):
+    def collaborators():
+        return [a.archetype for a in ui.session_state["ring"].agents].count(C_TYPE)
+
+    assert ui.slider(key="ring_mix").value == 70 and collaborators() == 17
+    assert any("17 Collaborators and 7 Lone Wolves" in c.value for c in ui.caption)
+    check(ui.slider(key="ring_mix").set_value(25).run())
+    assert collaborators() == 6
+    for label, expected in {
+        "100% Collaborators": 24, "70/30 Realistic Mix": 17, "50/50 Equal Mix": 12,
+        "100% Lone Wolves": 0,
+    }.items():
+        click(ui, label)
+        assert collaborators() == expected

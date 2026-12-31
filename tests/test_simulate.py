@@ -5,9 +5,10 @@ import pytest
 
 import strategies
 from config import ARCHETYPES, C_TYPE, LW_TYPE, get_config
-from report import mixed_chart, save_report, survival_chart
+from report import format_summary, mixed_chart, save_report, summary_rows, survival_chart
 from simulate import (
-    Entrant, Tournament, evolve, make_entrants, play_match, run_all, run_tournament,
+    MIXED, Entrant, Tournament, analyse, env_label, evolve, main, make_entrants, play_match,
+    run_all, run_matches, run_tournament,
 )
 
 FAST = get_config(n_rounds=30, repeats=3, generations=20)
@@ -100,10 +101,10 @@ def test_evolution_step_by_hand():
 
 
 def test_share_modes():
-    results = run_all(FAST)
-    lone = np.array([e.archetype == LW_TYPE for e in results.tournaments["50/50 Mixed"].entrants])
-    held = results.evolution["held"]["50/50 Mixed"]
-    free = results.evolution["free"]["50/50 Mixed"]
+    results = run_all(replace(FAST, p_collab=0.5))
+    lone = np.array([e.archetype == LW_TYPE for e in results.tournaments["Mixed"].entrants])
+    held = results.evolution["held"]["Mixed"]
+    free = results.evolution["free"]["Mixed"]
     assert held[:, lone].sum(axis=1) == pytest.approx(0.5)
     assert free[0, lone].sum() == pytest.approx(0.5)
     assert abs(free[-1, lone].sum() - 0.5) > 0.01
@@ -115,7 +116,8 @@ def test_share_modes():
 
 
 def test_config_validation():
-    for bad in ({"draw_mode": "x"}, {"share_modes": ()}, {"jitter": 200}, {"repeats": 0}):
+    for bad in ({"draw_mode": "x"}, {"share_modes": ()}, {"jitter": 200}, {"repeats": 0},
+                {"p_collab": -0.1}, {"p_collab": 1.1}):
         with pytest.raises(ValueError):
             get_config(**bad)
     with pytest.raises(ValueError):
@@ -130,3 +132,89 @@ def test_line_charts_plot_every_strategy():
         for ax in panels.values():
             assert len(ax.lines) == n_lines
             assert all(len(line.get_ydata()) == FAST.generations + 1 for line in ax.lines)
+
+
+# ------------------------------------------------------------ archetype mix
+
+
+def lone_share(results, mode, generation):
+    lone = [e.archetype == LW_TYPE for e in results.tournaments[MIXED].entrants]
+    return results.evolution[mode][MIXED][generation, lone].sum()
+
+
+@pytest.fixture(scope="module")
+def matches():
+    return run_matches(FAST)
+
+
+def test_default_mix_is_70_30():
+    cfg = get_config()
+    assert cfg.p_collab == 0.7 and cfg.mix_label == "70/30"
+    assert env_label(MIXED, cfg) == "70/30 Mixed"
+    assert env_label("100% Lone Wolves", cfg) == "100% Lone Wolves"
+
+
+def test_mixed_scores_by_hand():
+    entrants = [Entrant("TitForTat", C_TYPE), Entrant("TitForTat", LW_TYPE)]
+    t = Tournament(entrants, np.array([[3.0, 1], [2, 4]])).mixed(0.75)
+    assert t.weights == pytest.approx([0.75, 0.25])
+    assert t.scores == pytest.approx([2.5, 2.5])  # 3*.75 + 1*.25, 2*.75 + 4*.25
+    assert t.efficiency == pytest.approx([5.25, 4.25])  # 6*.75 + 3*.25, 3*.75 + 8*.25
+    assert t.mean_efficiency == pytest.approx(5.0)
+
+
+@pytest.mark.parametrize("p", [0, 0.05, 0.3, 0.7, 1])
+def test_mix_sets_weights_and_starting_shares(matches, p):
+    results = analyse(replace(FAST, p_collab=p), matches)
+    t = results.tournaments[MIXED]
+    collab = np.array([e.archetype == C_TYPE for e in t.entrants])
+    assert t.weights[collab] == pytest.approx(p / 9)
+    assert t.weights[~collab] == pytest.approx((1 - p) / 9)
+    # The mixed score is the blend of the averages against each archetype
+    blend = p * t.matrix[:, collab].mean(axis=1) + (1 - p) * t.matrix[:, ~collab].mean(axis=1)
+    assert t.scores == pytest.approx(blend)
+    for mode in ("free", "held"):
+        assert results.evolution[mode][MIXED][0] == pytest.approx(t.weights)
+        assert results.evolution[mode][MIXED].sum(axis=1) == pytest.approx(1)
+    assert lone_share(results, "held", -1) == pytest.approx(1 - p)
+
+
+def test_free_split_moves_away_from_the_starting_mix(matches):
+    results = analyse(replace(FAST, p_collab=0.7), matches)
+    assert lone_share(results, "free", 0) == pytest.approx(0.3)
+    assert lone_share(results, "free", -1) > 0.5
+
+
+@pytest.mark.parametrize("p, archetype, pure", [
+    (1, C_TYPE, "100% Collaborators"), (0, LW_TYPE, "100% Lone Wolves"),
+])
+def test_extreme_mix_equals_the_pure_environment(matches, p, archetype, pure):
+    results = analyse(replace(FAST, p_collab=p), matches)
+    here = [e.archetype == archetype for e in results.tournaments[MIXED].entrants]
+    for mode in ("free", "held"):
+        assert results.evolution[mode][MIXED][:, here] == pytest.approx(
+            results.evolution[mode][pure])
+    mixed, alone = summary_rows(results, MIXED), summary_rows(results, pure)
+    assert len(mixed) == 9  # the absent archetype is not listed
+    assert sorted(r["avg_score"] for r in mixed) == pytest.approx(
+        sorted(r["avg_score"] for r in alone))
+
+
+def test_mix_changes_no_match_and_no_pure_environment(matches):
+    a, b = (analyse(replace(FAST, p_collab=p), matches) for p in (0.2, 0.9))
+    assert (run_matches(replace(FAST, p_collab=0.2)).matrix == matches.matrix).all()
+    for env in ("100% Collaborators", "100% Lone Wolves"):
+        assert (a.evolution["free"][env] == b.evolution["free"][env]).all()
+    assert a.cfg.fingerprint() != b.cfg.fingerprint()
+
+
+def test_reports_name_the_mix(matches):
+    results = analyse(replace(FAST, p_collab=0.35), matches)
+    text = format_summary(results)
+    assert "=== 35/65 Mixed ===" in text and "mix 35/65" in text
+
+
+def test_command_line_rejects_bad_mix(capsys):
+    with pytest.raises(SystemExit):
+        main(["--p-collab", "70"])
+    assert "p_collab must be between 0 and 1" in capsys.readouterr().err

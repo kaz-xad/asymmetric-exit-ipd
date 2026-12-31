@@ -252,7 +252,7 @@ def duel(my_archetype: str, archetype: str, strategy: str, last: Round | None) -
     label = f"You face {strategy}"
     if last:
         for x, move, score in (
-            (left + 95, last.my_move, last.my_score), (right - 95, last.their_move, last.their_score),
+            (left + 108, last.my_move, last.my_score), (right - 108, last.their_move, last.their_score),
         ):
             parts.append(
                 f'<g class="new"><rect x="{x - 42}" y="58" width="84" height="26" rx="13" '

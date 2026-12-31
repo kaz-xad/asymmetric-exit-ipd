@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -9,9 +11,12 @@ import streamlit as st
 from config import (
     C_TYPE, DRAW_MODES, LW_TYPE, PRESETS, SHARE_MODES, DrawDist, PayoffConfig, SimConfig,
 )
-from report import MIXED, save_report, strategy_shares, summary_rows
-from simulate import ENVIRONMENTS, Results, run_all
+from report import save_report, stamp, strategy_shares, summary_rows
+from simulate import (
+    ENVIRONMENTS, MIXED, Results, Tournament, analyse, env_label, run_matches,
+)
 from strategies import STRATEGIES
+from views.mix import mix_control
 from visuals import ARCHETYPE_NAMES as SHORT, SERIES
 
 PAYOFF_GROUPS = {
@@ -46,9 +51,9 @@ SIM_FIELDS = {  # label, minimum
     "team_trial_m": ("TeamTrial m", 1),
     "cooling_off_k": ("CoolingOff k", 1),
 }
-SPLIT_LABELS = {"free": "Evolves freely", "held": "Held at 50/50"}
+SPLIT_LABELS = {"free": "Evolves freely from {}", "held": "Held at {}"}
 # Widget values app.py keeps alive while another page is open
-KEEP_KEYS = ("preset", "draw_mode", "env_a", "metric", "split", "strategies", *SIM_FIELDS)
+KEEP_KEYS = ("preset", "mix", "draw_mode", "env_a", "metric", "split", "strategies", *SIM_FIELDS)
 
 
 # ---------------------------------------------------------------- settings
@@ -115,6 +120,8 @@ def settings() -> SimConfig | None:
     preset = st.selectbox("Preset", list(PRESETS), key="preset")
     if st.button("Reset payoffs to preset", width="stretch"):
         st.session_state.resets = st.session_state.get("resets", 0) + 1
+    st.markdown("**Mixed population**")
+    p_collab = mix_control("mix", 1)
     draw_mode = st.radio(
         "Draw mode", DRAW_MODES, key="draw_mode", horizontal=True,
         help="separate: independent luck. shared: one random quantile per round for both players.",
@@ -131,15 +138,28 @@ def settings() -> SimConfig | None:
         return None
     name = preset if payoffs == PRESETS[preset] else f"{preset}_edited"
     try:
-        return SimConfig(preset=name, payoffs=payoffs, draw_mode=draw_mode, **sim)
+        return SimConfig(
+            preset=name, payoffs=payoffs, draw_mode=draw_mode, p_collab=p_collab, **sim
+        )
     except ValueError as error:
         st.error(str(error))
         return None
 
 
-@st.cache_data(max_entries=20, show_spinner="Running the tournament and evolution...")
-def cached_run(fingerprint: str, _cfg: SimConfig) -> Results:
-    return run_all(_cfg)
+def matches_only(cfg: SimConfig) -> SimConfig:
+    """The config with everything that does not affect the matches set to its default."""
+    default = SimConfig()
+    return replace(cfg, p_collab=default.p_collab, generations=default.generations)
+
+
+@st.cache_data(max_entries=20, show_spinner="Playing the tournament...")
+def cached_matches(fingerprint: str, _cfg: SimConfig) -> Tournament:
+    return run_matches(_cfg)
+
+
+def run(cfg: SimConfig) -> Results:
+    matches = matches_only(cfg)
+    return analyse(cfg, cached_matches(matches.fingerprint(), matches))
 
 
 # ---------------------------------------------------------------- Mode A
@@ -180,15 +200,18 @@ def matchup_chart(results: Results, env: str, metric: str) -> alt.Chart:
 
 
 def show_mode_a(results: Results) -> None:
-    env = st.radio("Environment", list(ENVIRONMENTS), horizontal=True, key="env_a")
+    env = st.radio(
+        "Environment", list(ENVIRONMENTS), horizontal=True, key="env_a",
+        format_func=lambda name: env_label(name, results.cfg),
+    )
     st.dataframe(
         score_table(results, env).style.format(precision=3), hide_index=True, width="stretch",
         height="content",
     )
     st.caption(
-        "Every opponent, self included, counts equally. Pair efficiency is the sum of both "
-        "players' averages. "
-        f"Environment mean: {results.tournaments[env].efficiency.mean():.3f}."
+        "Opponents count by their share of the population; strategies within an archetype are "
+        "equally common. Pair efficiency is the sum of both players' averages. "
+        f"Population mean: {results.tournaments[env].mean_efficiency:.3f}."
     )
     st.subheader("Matchups")
     metric = st.radio(
@@ -246,18 +269,21 @@ def final_share_table(results: Results, mode: str) -> pd.DataFrame:
 def show_mode_b(results: Results) -> None:
     mode = st.radio(
         "Collaborator / Lone Wolf split in the mixed environment", SHARE_MODES,
-        format_func=SPLIT_LABELS.get, horizontal=True, key="split",
-        help="Held: strategies compete only within their own archetype, which keeps 50%.",
+        format_func=lambda m: SPLIT_LABELS[m].format(results.cfg.mix_label), horizontal=True,
+        key="split",
+        help="Held: strategies compete only within their own archetype, whose total share stays "
+        "the same.",
     )
     st.session_state.setdefault("strategies", list(STRATEGIES))
     chosen = st.multiselect("Strategies", list(STRATEGIES), key="strategies")
     if chosen:
         st.subheader("Survival in the three environments")
         by_env = {
-            env: strategy_shares(results, mode, env, archs) for env, archs in ENVIRONMENTS.items()
+            env_label(env, results.cfg): strategy_shares(results, mode, env, archs)
+            for env, archs in ENVIRONMENTS.items()
         }
         st.altair_chart(share_lines(by_env, chosen), width="content")
-        st.subheader("Mixed environment, by archetype")
+        st.subheader(f"{env_label(MIXED, results.cfg)}, by archetype")
         by_archetype = {
             SHORT[a]: strategy_shares(results, mode, MIXED, (a,)) for a in (C_TYPE, LW_TYPE)
         }
@@ -275,21 +301,20 @@ def main() -> None:
         run_clicked = st.button("Run simulation", type="primary", width="stretch")
         cfg = settings()
 
-    if cfg and (run_clicked or "results" not in st.session_state):
+    shown = st.session_state.results.cfg if "results" in st.session_state else None
+    # A new mix or number of generations needs no new matches, so it applies at once
+    instant = cfg and shown and matches_only(cfg) == matches_only(shown)
+    if cfg and (run_clicked or shown is None or instant):
         try:
-            st.session_state.results = cached_run(cfg.fingerprint(), cfg)
+            st.session_state.results = run(cfg)
         except ValueError as error:
             st.error(f"This configuration cannot be run: {error}")
     results = st.session_state.get("results")
     if results is None:
         return
-    shown = results.cfg
-    if cfg != shown:
+    if cfg != results.cfg:
         st.warning("Settings have changed. Press **Run simulation** to update the results.")
-    st.caption(
-        f"Showing: preset {shown.preset} | draws {shown.draw_mode} | seed {shown.master_seed} "
-        f"| config {shown.fingerprint()}"
-    )
+    st.caption(f"Showing: {stamp(results)}")
     tab_a, tab_b = st.tabs(["Mode A: Tournament", "Mode B: Evolution"])
     with tab_a:
         show_mode_a(results)
