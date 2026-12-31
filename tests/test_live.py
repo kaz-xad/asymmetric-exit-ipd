@@ -7,12 +7,12 @@ import pytest
 
 from config import ACTIONS, C_TYPE, LW_TYPE, get_config
 from live import (
-    APART, CONFLICT, TOGETHER, LiveMatch, Ring, Round, explain, pair_mood, starting_agents,
+    APART, CONFLICT, TOGETHER, LiveMatch, Ring, Round, explain, feeling, pair_mood, starting_agents,
 )
 from payoffs import round_payoffs
 from simulate import Entrant
 from strategies import STRATEGIES
-from visuals import HATS, census, code, duel, moves_strip, ring_key, ring_picture
+from visuals import FACE_TINTS, HATS, census, code, duel, face, moves_strip, ring_key, ring_picture
 
 CFG = get_config()
 QUICK = get_config(n_rounds=12, jitter=2)
@@ -94,6 +94,32 @@ def test_bad_move_rejected_and_empty_match():
 def test_explanations(moves, scores, headline, detail):
     title, body = explain(Round(*moves, 3, 5, *scores), CFG)
     assert headline in title and detail in body
+
+
+@pytest.mark.parametrize("moves, mine, theirs", [
+    ("CC", "happy", "happy"),
+    ("DC", "smug", "shocked"),
+    ("CD", "shocked", "smug"),
+    ("DD", "angry", "angry"),
+    ("UC", "cool", "disappointed"),
+    ("CU", "disappointed", "cool"),
+    ("UD", "cool", "annoyed"),
+    ("DU", "annoyed", "cool"),
+    ("UU", "cool", "cool"),
+])
+def test_faces_react_to_the_round(moves, mine, theirs):
+    a, b = moves
+    assert (feeling(a, b), feeling(b, a)) == (mine, theirs)
+    html = duel(C_TYPE, LW_TYPE, "TitForTat", Round(a, b, 3, 5, 1, 1))
+    assert f"You look {mine}; TitForTat looks {theirs}" in html
+    drawn = base64.b64decode(re.search(r"base64,([^\"]+)", html)[1]).decode()
+    assert face(mine, FACE_TINTS[C_TYPE]) in drawn and face(theirs, FACE_TINTS[LW_TYPE]) in drawn
+
+
+def test_every_face_is_different():
+    faces = {face(f, "#fff") for f in (
+        "neutral", "happy", "smug", "shocked", "angry", "cool", "disappointed", "annoyed")}
+    assert len(faces) == 8
 
 
 # ------------------------------------------------------------ ring

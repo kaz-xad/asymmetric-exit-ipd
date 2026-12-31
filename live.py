@@ -78,6 +78,21 @@ class LiveMatch:
         return sum(r.my_score for r in self.rounds) / n, sum(r.their_score for r in self.rounds) / n
 
 
+# How a character feels about the latest round
+NEUTRAL, HAPPY, SMUG, SHOCKED, ANGRY, COOL, DISAPPOINTED, ANNOYED = (
+    "neutral", "happy", "smug", "shocked", "angry", "cool", "disappointed", "annoyed",
+)
+
+
+def feeling(own_move: str, partner_move: str) -> str:
+    """A player's reaction to a round, given both moves."""
+    if own_move == U:
+        return COOL
+    if partner_move == U:  # their effort was wasted, and it cost them focus
+        return DISAPPOINTED if own_move == C else ANNOYED
+    return {(C, C): HAPPY, (D, C): SMUG, (C, D): SHOCKED, (D, D): ANGRY}[own_move, partner_move]
+
+
 def explain(r: Round, cfg: SimConfig) -> tuple[str, str]:
     """(headline, detail) saying where a round's scores came from."""
     rolls = f"You rolled {r.my_draw:g}, they rolled {r.their_draw:g}"
