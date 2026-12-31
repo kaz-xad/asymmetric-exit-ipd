@@ -16,14 +16,12 @@ from matplotlib.figure import Figure
 from config import C_TYPE, LW_TYPE
 from simulate import ENVIRONMENTS, Results
 from strategies import STRATEGIES
+from visuals import ARCHETYPE_NAMES as SHORT, INK, MUTED, RULE as GRID, SERIES
 
-SHORT = {C_TYPE: "Collaborator", LW_TYPE: "Lone Wolf"}
 MODE_TEXT = {"free": "archetype split evolves", "held": "archetype split held at 50/50"}
 MIXED = "50/50 Mixed"
 
-INK, MUTED, GRID = "#191919", "#666666", "#e4e4e4"
-SERIES = ("#257de0", "#f47230", "#00b894")  # colorblind-safe in this order
-BLUES = LinearSegmentedColormap.from_list("blues", ["#ffffff", "#84b9f3", "#257de0", "#0e3d7e"])
+BLUES = LinearSegmentedColormap.from_list("blues", ["#ffffff", "#93b4f5", "#1E40AF"])
 
 
 def run_name(results: Results) -> str:

@@ -45,6 +45,8 @@ def register(cls: type[Strategy]) -> type[Strategy]:
 
 @register
 class AlwaysCooperate(Strategy):
+    """Always plays C."""
+
     id = 1
 
     def act(self, view):
@@ -53,6 +55,8 @@ class AlwaysCooperate(Strategy):
 
 @register
 class AlwaysDefect(Strategy):
+    """Always plays D."""
+
     id = 2
 
     def act(self, view):
@@ -61,6 +65,8 @@ class AlwaysDefect(Strategy):
 
 @register
 class AlwaysUnbothered(Strategy):
+    """Always plays U."""
+
     id = 3
 
     def act(self, view):
