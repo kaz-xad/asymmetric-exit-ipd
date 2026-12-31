@@ -1,4 +1,4 @@
-"""Drives the Streamlit app headlessly. Small runs are used to keep it quick."""
+"""Drives the lab page headlessly. Small runs are used to keep it quick."""
 
 from dataclasses import fields
 
@@ -6,15 +6,15 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-import app
 from config import PRESETS, SHARE_MODES, PayoffConfig, get_config
+from views import lab as app
 
 SMALL = {"n_rounds": 20, "repeats": 1, "generations": 10}
 
 
 @pytest.fixture
 def ui():
-    at = AppTest.from_file("../app.py", default_timeout=60)
+    at = AppTest.from_file("../views/lab.py", default_timeout=60)
     for name, value in SMALL.items():
         at.session_state[name] = value
     return check(at.run())

@@ -1,4 +1,4 @@
-"""Streamlit UI. Run with: .venv/bin/streamlit run app.py"""
+"""Page 2: the full tournament and evolutionary lab."""
 
 from __future__ import annotations
 
@@ -9,9 +9,10 @@ import streamlit as st
 from config import (
     C_TYPE, DRAW_MODES, LW_TYPE, PRESETS, SHARE_MODES, DrawDist, PayoffConfig, SimConfig,
 )
-from report import MIXED, SERIES, SHORT, save_report, strategy_shares, summary_rows
+from report import MIXED, save_report, strategy_shares, summary_rows
 from simulate import ENVIRONMENTS, Results, run_all
 from strategies import STRATEGIES
+from visuals import ARCHETYPE_NAMES as SHORT, SERIES
 
 PAYOFF_GROUPS = {
     "Collaborator solo values": {
@@ -46,6 +47,8 @@ SIM_FIELDS = {  # label, minimum
     "cooling_off_k": ("CoolingOff k", 1),
 }
 SPLIT_LABELS = {"free": "Evolves freely", "held": "Held at 50/50"}
+# Widget values app.py keeps alive while another page is open
+KEEP_KEYS = ("preset", "draw_mode", "env_a", "metric", "split", "strategies", *SIM_FIELDS)
 
 
 # ---------------------------------------------------------------- settings
@@ -67,9 +70,14 @@ def draws_from_table(table: pd.DataFrame) -> DrawDist:
 
 def payoff_inputs(preset: str) -> PayoffConfig | None:
     """Payoff widgets, prefilled from the preset. None if a draw table is invalid."""
-    base = PRESETS[preset]
     # The key holds the preset and a reset counter, so changing either refills the widgets
     prefix = f"{preset}-{st.session_state.setdefault('resets', 0)}"
+    if f"{prefix}-x" not in st.session_state:
+        # The widgets are new. If the user is only back from another page, start from
+        # the values they left here; otherwise start from the preset.
+        saved_prefix, saved = st.session_state.get("saved_payoffs", (None, None))
+        st.session_state.base_payoffs = saved if saved_prefix == prefix else PRESETS[preset]
+    base = st.session_state.base_payoffs
     values: dict = {}
     for group, items in PAYOFF_GROUPS.items():
         with st.expander(group, expanded=True):
@@ -95,7 +103,11 @@ def payoff_inputs(preset: str) -> PayoffConfig | None:
             except ValueError as error:
                 valid = False
                 st.error(str(error))
-    return PayoffConfig(**values) if valid else None
+    if not valid:
+        return None
+    payoffs = PayoffConfig(**values)
+    st.session_state.saved_payoffs = (prefix, payoffs)
+    return payoffs
 
 
 def settings() -> SimConfig | None:
@@ -160,7 +172,7 @@ def matchup_chart(results: Results, env: str, metric: str) -> alt.Chart:
                 axis=alt.Axis(labelAngle=-45, labelLimit=260, labelOverlap=False),
             ),
             y=alt.Y("Player:N", sort=names, axis=alt.Axis(labelLimit=260)),
-            color=alt.Color(f"{metric}:Q", scale=alt.Scale(range=["#cce3fd", "#0e3d7e"])),
+            color=alt.Color(f"{metric}:Q", scale=alt.Scale(range=["#DBEAFE", "#1E3A8A"])),
             tooltip=["Player", "Opponent", alt.Tooltip(f"{metric}:Q", format=".3f")],
         )
         .properties(height=26 * len(names) + 190)
@@ -237,9 +249,8 @@ def show_mode_b(results: Results) -> None:
         format_func=SPLIT_LABELS.get, horizontal=True, key="split",
         help="Held: strategies compete only within their own archetype, which keeps 50%.",
     )
-    chosen = st.multiselect(
-        "Strategies", list(STRATEGIES), default=list(STRATEGIES), key="strategies"
-    )
+    st.session_state.setdefault("strategies", list(STRATEGIES))
+    chosen = st.multiselect("Strategies", list(STRATEGIES), key="strategies")
     if chosen:
         st.subheader("Survival in the three environments")
         by_env = {
@@ -259,8 +270,7 @@ def show_mode_b(results: Results) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Asymmetric Exit IPD", layout="wide")
-    st.title("Iterated Prisoner's Dilemma with exit")
+    st.title("Tournament and evolutionary lab")
     with st.sidebar:
         run_clicked = st.button("Run simulation", type="primary", width="stretch")
         cfg = settings()

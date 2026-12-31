@@ -3,3 +3,24 @@ showEmailPrompt = false
 
 [browser]
 gatherUsageStats = false
+
+# Colors match visuals.py
+[theme]
+base = "light"
+primaryColor = "#1E40AF"
+backgroundColor = "#FAFAFA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1E293B"
+linkColor = "#1E40AF"
+borderColor = "#CBD5E1"
+dataframeBorderColor = "#E2E8F0"
+dataframeHeaderBackgroundColor = "#F1F5F9"
+showWidgetBorder = true
+showSidebarBorder = true
+headingFont = "Georgia, 'Times New Roman', serif"
+baseRadius = "0.5rem"
+chartCategoricalColors = ["#1E40AF", "#D97706", "#8B5CF6"]
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#FAFAFA"
